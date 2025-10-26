@@ -3,6 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { IOpenRouterService } from './openRouter.js';
 import * as dom from '../../../../base/browser/dom.js';
 import { IMouseWheelEvent } from '../../../../base/browser/mouseEvent.js';
 import { Button } from '../../../../base/browser/ui/button/button.js';
@@ -63,8 +64,9 @@ import { ChatContextKeys } from '../common/chatContextKeys.js';
 import { applyingChatEditsFailedContextKey, decidedChatEditingResourceContextKey, hasAppliedChatEditsContextKey, hasUndecidedChatEditingResourceContextKey, IChatEditingService, IChatEditingSession, inChatEditingSessionContextKey, ModifiedFileEntryState } from '../common/chatEditingService.js';
 import { IChatLayoutService } from '../common/chatLayoutService.js';
 import { IChatTodoListService } from '../common/chatTodoListService.js';
-import { IChatModel, IChatResponseModel } from '../common/chatModel.js';
+import { ChatRequestModel, IChatModel, IChatResponseModel } from '../common/chatModel.js';
 import { ChatMode, IChatModeService } from '../common/chatModes.js';
+
 import { chatAgentLeader, ChatRequestAgentPart, ChatRequestDynamicVariablePart, ChatRequestSlashPromptPart, ChatRequestToolPart, ChatRequestToolSetPart, chatSubcommandLeader, formatChatQuestion, IParsedChatRequest } from '../common/chatParserTypes.js';
 import { ChatRequestParser } from '../common/chatRequestParser.js';
 import { IChatLocationData, IChatSendRequestOptions, IChatService } from '../common/chatService.js';
@@ -401,6 +403,17 @@ export class ChatWidget extends Disposable implements IChatWidget {
 		if (viewModel) {
 			this.viewModelDisposables.add(viewModel);
 			this.logService.debug('ChatWidget#setViewModel: have viewModel');
+
+			this.viewModelDisposables.add(viewModel.onDidChange(e => {
+				if (e?.kind === 'addRequest') {
+					const requests = viewModel.model.getRequests();
+					const lastRequest = requests.at(-1);
+					if (lastRequest?.response && !lastRequest.response.isCanceled) {
+						// Response object has been completed, we can analyze it
+						this._handleNewPrimaryResponse(lastRequest.response);
+					}
+				}
+			}));
 
 			if (viewModel.model.editingSessionObs) {
 				this.logService.debug('ChatWidget#setViewModel: waiting for editing session');
@@ -2961,6 +2974,69 @@ export class ChatWidget extends Disposable implements IChatWidget {
 
 		if (model !== undefined) {
 			this.input.switchModelByQualifiedName(model);
+		}
+	}
+
+	private async _handleNewPrimaryResponse(response: IChatResponseModel): Promise<void> {
+		if (!this.viewModel) {
+			return;
+		}
+
+		try {
+			// Set up a one-time event handler for when the response is complete
+			if (!response.isComplete) {
+				const disposable = response.onDidChange(async () => {
+					if (response.isComplete) {
+						disposable.dispose();
+						await this._analyzeCompletedResponse(response);
+					}
+				});
+				return;
+			}
+
+			// If response is already complete, analyze it immediately
+			await this._analyzeCompletedResponse(response);
+		} catch (error) {
+			this.logService.error('[Chat] Error handling OpenRouter feedback:', error);
+		}
+	}
+
+	private async _analyzeCompletedResponse(response: IChatResponseModel): Promise<void> {
+		try {
+			if (!this.viewModel) {
+				return;
+			}
+
+			// Get the request associated with this response
+			const requests = this.viewModel.model.getRequests();
+			const lastRequest = requests.at(-1);
+			if (!lastRequest) {
+				return;
+			}
+
+			// Get the primary LLM response text
+			const primaryResponseText = response.response.toString();
+
+			// 2. Query OpenRouter with the primary response and save feedback
+			const openRouterResponse = await this.instantiationService.invokeFunction(
+				accessor => accessor.get(IOpenRouterService).queryCritique(primaryResponseText)
+			);
+
+			if (openRouterResponse) {
+				// Save the feedback to Supabase (creates tasks/milestones/references)
+				await this.instantiationService.invokeFunction(
+					accessor => accessor.get(IOpenRouterService).saveFeedback(
+						this.viewModel!.model.sessionId,
+						lastRequest.id,
+						openRouterResponse
+					)
+				);
+
+				// Log success for debugging
+				this.logService.debug(`[Chat] Saved OpenRouter feedback for response ${lastRequest.id} (${openRouterResponse.sentiment})`);
+			}
+		} catch (error) {
+			this.logService.error('[Chat] Error handling OpenRouter feedback:', error);
 		}
 	}
 

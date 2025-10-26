@@ -467,7 +467,7 @@ export class ProjectInitializationModal extends Disposable {
 
 			// 2. Create project data for Supabase
 			const projectData = {
-				// id: newProjectId, // Using the UUID as the project ID
+				id: newProjectId, // Using the UUID as the project ID
 				name: workspaceFolder.name,
 				// type: this.projectContext.projectType,
 				description: this.projectContext.description,

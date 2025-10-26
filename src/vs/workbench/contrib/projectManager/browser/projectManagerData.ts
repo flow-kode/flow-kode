@@ -3,28 +3,175 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { ProjectItem, Priority } from './projectManagerTypes.js';
+import { ISupabaseClient } from './supabaseClient.js';
+import { IFileService } from '../../../../platform/files/common/files.js';
+import { ILogService } from '../../../../platform/log/common/log.js';
+import { URI } from '../../../../base/common/uri.js';
+import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 
 export class ProjectManagerDataStore {
 	private nextTaskId: number = 1000;
 	private nextMilestoneId: number = 2000;
 	private nextReferenceId: number = 3000;
+	private isInitialized: boolean = false;
+	private projectId: string | null = null;
 
 	public readonly projectItemsStore: { tasks: ProjectItem[], milestones: ProjectItem[], references: ProjectItem[] } = {
-		tasks: [
-			{ id: 1001, text: 'Fix navigation bug (#101)', description: 'The user profile dropdown disappears on mobile devices. Needs immediate attention.', priority: 'High', isCompleted: false, dueDate: 'N/A' },
-			{ id: 1002, text: 'Write unit tests for checkout', description: 'Cover payment processing and coupon logic with 90% coverage.', priority: 'Medium', isCompleted: false, dueDate: '1 week' },
-			{ id: 1003, text: 'Review PR #55', description: 'Check @userA\'s code for performance bottlenecks in the API gateway.', priority: 'Low', isCompleted: true, dueDate: 'Done' },
-		],
-		milestones: [
-			{ id: 2001, text: 'Feature X complete', description: 'Deliver all components of the new user dashboard functionality.', status: 'In Progress', dueDate: 'Nov 1', isCompleted: false },
-			{ id: 2002, text: 'Alpha Release', description: 'Stable build ready for internal QA and stress testing.', status: 'Planned', dueDate: 'Dec 15', isCompleted: false },
-			{ id: 2003, text: 'Documentation Freeze', description: 'All public documentation must be complete and reviewed.', status: 'Completed', dueDate: 'Oct 1', isCompleted: true }
-		],
-		references: [
-			{ id: 3001, text: 'Design Specs', description: 'Figma link for the entire application UI/UX.', url: '#' },
-			{ id: 3002, text: 'API Documentation', description: 'Swagger documentation for the backend endpoints.', url: '#' },
-		]
+		tasks: [],
+		milestones: [],
+		references: []
 	};
+
+	constructor(
+		private readonly supabaseClient: ISupabaseClient,
+		private readonly fileService: IFileService,
+		private readonly logService: ILogService,
+		private readonly workspaceContextService: IWorkspaceContextService
+	) { }
+
+	/**
+	 * Initialize data from Supabase - called once at startup
+	 */
+	public async initialize(): Promise<void> {
+		if (this.isInitialized) {
+			return;
+		}
+
+		try {
+			// Get project ID from .projo file
+			this.projectId = await this.getProjectId();
+			if (!this.projectId) {
+				this.logService.error('[ProjectManager] Cannot initialize without project ID');
+				return;
+			}
+
+			this.logService.info(`[ProjectManager] Initializing with project ID: ${this.projectId}`);
+
+			// Fetch all data from Supabase
+			await Promise.all([
+				this.fetchTasks(),
+				this.fetchMilestones(),
+				this.fetchReferences()
+			]);
+
+			this.isInitialized = true;
+			this.logService.info('[ProjectManager] Data initialized successfully');
+		} catch (error) {
+			this.logService.error('[ProjectManager] Failed to initialize data:', error);
+		}
+	}
+
+	private async getProjectId(): Promise<string | null> {
+		try {
+			// Get the current workspace folder dynamically
+			const workspace = this.workspaceContextService.getWorkspace();
+			if (!workspace || workspace.folders.length === 0) {
+				this.logService.error('[ProjectManager] No workspace folder found');
+				return null;
+			}
+
+			const workspaceFolder = workspace.folders[0];
+			const projoUri = URI.joinPath(workspaceFolder.uri, '.projo');
+
+			const fileContent = await this.fileService.readFile(projoUri);
+			const contentString = fileContent.value.toString();
+			const projoData = JSON.parse(contentString);
+
+			if (!projoData.projectId || typeof projoData.projectId !== 'string') {
+				this.logService.error(`[ProjectManager] No valid projectId in .projo file`);
+				return null;
+			}
+
+			return projoData.projectId;
+		} catch (error) {
+			this.logService.error('[ProjectManager] Error reading .projo file:', error);
+			return null;
+		}
+	}
+
+	private async fetchTasks(): Promise<void> {
+		try {
+			const tasks = await this.supabaseClient.select('tasks', {
+				project_id: `eq.${this.projectId}`
+			});
+
+			if (tasks) {
+				this.projectItemsStore.tasks = tasks.map((task: any) => ({
+					id: task.id,
+					text: task.name,
+					description: task.description || '',
+					priority: this.mapPriority(task.priority),
+					// isCompleted: task.status === 'completed',
+					dueDate: task.due_date ? new Date(task.due_date).toLocaleDateString() : 'N/A'
+				}));
+			}
+
+			this.logService.info(`[ProjectManager] Loaded ${this.projectItemsStore.tasks.length} tasks`);
+		} catch (error) {
+			this.logService.error('[ProjectManager] Error fetching tasks:', error);
+		}
+	}
+
+	private async fetchMilestones(): Promise<void> {
+		try {
+			const milestones = await this.supabaseClient.select('milestones', {
+				project_id: `eq.${this.projectId}`
+			});
+
+			if (milestones) {
+				this.projectItemsStore.milestones = milestones.map((milestone: any) => ({
+					id: milestone.id,
+					text: milestone.name,
+					description: milestone.description || '',
+					status: milestone.status || 'Planned',
+					// dueDate: milestone.due_date ? new Date(milestone.due_date).toLocaleDateString() : 'N/A',
+					// isCompleted: milestone.status === 'completed'
+				}));
+			}
+
+			this.logService.info(`[ProjectManager] Loaded ${this.projectItemsStore.milestones.length} milestones`);
+		} catch (error) {
+			this.logService.error('[ProjectManager] Error fetching milestones:', error);
+		}
+	}
+
+	private async fetchReferences(): Promise<void> {
+		try {
+			const references = await this.supabaseClient.select('references', {
+				project_id: `eq.${this.projectId}`
+			});
+
+			if (references) {
+				this.projectItemsStore.references = references.map((reference: any) => ({
+					id: reference.id,
+					text: reference.title,
+					description: reference.description || '',
+					// url: reference.url || '#'
+				}));
+			}
+
+			this.logService.info(`[ProjectManager] Loaded ${this.projectItemsStore.references.length} references`);
+		} catch (error) {
+			this.logService.error('[ProjectManager] Error fetching references:', error);
+		}
+	}
+
+	private mapPriority(priority: string | null | undefined): Priority {
+		if (!priority) {
+			return 'N/A';
+		}
+		const lower = priority.toLowerCase();
+		if (lower === 'high') {
+			return 'High';
+		}
+		if (lower === 'medium') {
+			return 'Medium';
+		}
+		if (lower === 'low') {
+			return 'Low';
+		}
+		return 'N/A';
+	}
 
 	/**
 	 * Custom sorting logic based on item type.

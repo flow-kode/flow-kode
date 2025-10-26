@@ -28,6 +28,8 @@ import { ICommandService } from '../../../../platform/commands/common/commands.j
 import { ProjectInitializationModal } from './projectInitializationModal.js';
 import { ProjectItem, Priority, PRIORITY_OPTIONS, MILESTONE_STATUS_OPTIONS, COLOR_COMPLETED, PRIORITY_COLOR, MILESTONE_STATUS_COLOR } from './projectManagerTypes.js';
 import { ProjectManagerDataStore } from './projectManagerData.js';
+import { ISupabaseClient } from './supabaseClient.js';
+import { ILogService } from '../../../../platform/log/common/log.js';
 
 // --- Imports for Scrollable Content ---
 import { ScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
@@ -67,10 +69,12 @@ export class ProjectsView extends ViewPane {
         @IOpenerService openerService: IOpenerService,
         @IFileService private readonly fileService: IFileService,
         @IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
-        @ICommandService private readonly commandService: ICommandService
+        @ICommandService private readonly commandService: ICommandService,
+        @ISupabaseClient private readonly supabaseClient: ISupabaseClient,
+        @ILogService private readonly logService: ILogService
     ) {
         super(options, keybindingService, contextMenuService, configurationService, contextKeyService, viewDescriptorService, instantiationService, openerService, themeService, hoverService);
-        this.dataStore = new ProjectManagerDataStore();
+        this.dataStore = new ProjectManagerDataStore(this.supabaseClient, this.fileService, this.logService, this.workspaceContextService);
     }
 
     protected override renderBody(container: HTMLElement): void {
@@ -98,6 +102,11 @@ export class ProjectsView extends ViewPane {
             const projoUri = URI.joinPath(workspaceFolder.uri, '.projo');
             const stat = await this.fileService.resolve(projoUri);
             this.hasProjoFile = !!stat;
+
+            // Initialize data from Supabase if .projo file exists
+            if (this.hasProjoFile) {
+                await this.dataStore.initialize();
+            }
         } catch (error) {
             this.hasProjoFile = false;
         }
