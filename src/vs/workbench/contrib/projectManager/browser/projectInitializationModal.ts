@@ -2,12 +2,15 @@ import * as nls from '../../../../nls.js';
 import * as DOM from '../../../../base/browser/dom.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
+import { IHostService } from '../../../services/host/browser/host.js';
 import { URI } from '../../../../base/common/uri.js';
 import { VSBuffer } from '../../../../base/common/buffer.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
+import { generateUuid } from './uuid.js';
+import { ISupabaseClient } from './supabaseClient.js';
 
 const $ = DOM.$;
 
@@ -18,12 +21,15 @@ interface ChatMessage {
 }
 
 interface ProjectContext {
+	// ... existing properties
 	projectName?: string;
 	projectType?: string;
 	description?: string;
 	techStack?: string[];
 	teamSize?: string;
 	timeline?: string;
+	// New property for the UUID
+	projectId?: string;
 }
 
 export class ProjectInitializationModal extends Disposable {
@@ -81,7 +87,9 @@ export class ProjectInitializationModal extends Disposable {
 	constructor(
 		private readonly container: HTMLElement,
 		@IFileService private readonly fileService: IFileService,
-		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService
+		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
+		@IHostService private readonly hostService: IHostService,
+		@ISupabaseClient private readonly supabaseClient: ISupabaseClient
 	) {
 		super();
 		this.render();
@@ -444,19 +452,46 @@ export class ProjectInitializationModal extends Disposable {
 	}
 
 	private async finish(): Promise<void> {
-		// Create .projo file with gathered context
 		const workspace = this.workspaceContextService.getWorkspace();
 		if (!workspace || workspace.folders.length === 0) {
 			this.cancel();
 			return;
 		}
 
+		const workspaceFolder = workspace.folders[0];
+
 		try {
-			const workspaceFolder = workspace.folders[0];
+			// 1. Generate UUID client-side
+			const newProjectId = generateUuid();
+			this.projectContext.projectId = newProjectId; // Store it in the context
+
+			// 2. Create project data for Supabase
+			const projectData = {
+				// id: newProjectId, // Using the UUID as the project ID
+				name: workspaceFolder.name,
+				// type: this.projectContext.projectType,
+				description: this.projectContext.description,
+				// created_at: new Date().toISOString(),
+				// updated_at: new Date().toISOString()
+			};
+
+			// 3. Insert into Supabase
+			// await this.supabaseClient.select('projects');
+			await this.supabaseClient.insert('projects', projectData);
+
+			// 4. Create/Update .projo file with gathered context and UUID
 			const projoUri = URI.joinPath(workspaceFolder.uri, '.projo');
 
-			// Create .projo file content with context
+			// First check if we can write to the directory
+			try {
+				await this.fileService.stat(workspaceFolder.uri);
+			} catch (error) {
+				throw new Error(`Cannot access workspace folder: ${error.message}`);
+			}
+
+			// .projo file content
 			const projoContent = {
+				projectId: newProjectId,
 				name: this.projectContext.projectName || workspaceFolder.name,
 				version: '1.0.0',
 				type: this.projectContext.projectType,
@@ -470,27 +505,46 @@ export class ProjectInitializationModal extends Disposable {
 				references: []
 			};
 
-			await this.fileService.writeFile(projoUri, VSBuffer.fromString(JSON.stringify(projoContent, null, 2)));
-
-			// Verify file was created successfully before firing event
+			// Attempt to write the file with error checking
 			try {
-				await this.fileService.resolve(projoUri);
-			} catch (verifyError) {
-				console.error('File verification failed:', verifyError);
-				throw verifyError;
+				await this.fileService.writeFile(
+					projoUri,
+					VSBuffer.fromString(JSON.stringify(projoContent, null, 2))
+				);
+
+				// Verify file was created successfully
+				const stat = await this.fileService.resolve(projoUri);
+				if (!stat || !stat.size) {
+					throw new Error('Failed to verify .projo file creation');
+				}
+
+				// Fire complete event with context only if file write was successful
+				this._onComplete.fire(this.projectContext);
+
+				// Close modal and reload
+				this.close();
+				await this.hostService.reload();
+			} catch (writeError) {
+				throw new Error(`Failed to write .projo file: ${writeError.message}`);
 			}
 
-			// Fire complete event with context
-			this._onComplete.fire(this.projectContext);
-
-			// Close modal
-			this.close();
 		} catch (error) {
-			console.error('Failed to create .projo file:', error);
+			console.error('Failed to complete project setup:', error);
+
+			// Determine a user-friendly error message
+			let errorContent = 'Sorry, an error occurred during project setup.';
+			if (error.message.includes('Cannot access workspace folder')) {
+				errorContent = 'Unable to access the workspace folder. Please make sure you have the necessary permissions.';
+			} else if (error.message.includes('Failed to write .projo file')) {
+				errorContent = 'Unable to create the project file. Please check your workspace permissions and try again.';
+			} else if (error instanceof Error) {
+				errorContent = `Error during setup: ${error.message}`;
+			}
+
 			// Show error message in chat
 			const errorMessage: ChatMessage = {
 				role: 'assistant',
-				content: 'Sorry, there was an error creating the project file. Please try again.',
+				content: errorContent,
 				timestamp: new Date()
 			};
 			this.chatMessages.push(errorMessage);

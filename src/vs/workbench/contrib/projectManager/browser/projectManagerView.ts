@@ -41,13 +41,11 @@ export class ProjectsView extends ViewPane {
 
     private scrollableContent: ScrollableElement | undefined;
     private contentContainer: HTMLElement | undefined;
-    private rootContainer: HTMLElement | undefined;
 
     private dataStore: ProjectManagerDataStore;
 
     private hasProjoFile: boolean = false;
     private isWorkspaceOpen: boolean = false;
-    private projoWatcherInterval: number | undefined;
 
     // Tracks which section is currently in delete mode
     private deleteModeState: Record<string, boolean> = {};
@@ -77,9 +75,7 @@ export class ProjectsView extends ViewPane {
 
     protected override renderBody(container: HTMLElement): void {
         super.renderBody(container);
-        this.rootContainer = container;
         container.classList.add('flowkode-projects-root');
-        container.style.height = '100%'; // Ensure the root container takes full height
 
         // Check for workspace and .projo file
         this.checkProjoFile().then(() => {
@@ -93,11 +89,6 @@ export class ProjectsView extends ViewPane {
 
         if (!this.isWorkspaceOpen) {
             this.hasProjoFile = false;
-            // Stop watching if the workspace is closed
-            if (this.projoWatcherInterval !== undefined) {
-                clearInterval(this.projoWatcherInterval);
-                this.projoWatcherInterval = undefined;
-            }
             return;
         }
 
@@ -105,33 +96,10 @@ export class ProjectsView extends ViewPane {
         try {
             const workspaceFolder = workspace.folders[0];
             const projoUri = URI.joinPath(workspaceFolder.uri, '.projo');
-            console.log('Checking for .projo file at:', projoUri.toString());
             const stat = await this.fileService.resolve(projoUri);
             this.hasProjoFile = !!stat;
-            console.log('.projo file found:', this.hasProjoFile);
-
-            if (this.hasProjoFile && this.projoWatcherInterval !== undefined) {
-                clearInterval(this.projoWatcherInterval);
-                this.projoWatcherInterval = undefined;
-                this.reRenderView();
-            }
-
         } catch (error) {
-            console.log('.projo file not found, error:', error);
             this.hasProjoFile = false;
-        }
-    }
-
-    private reRenderView(): void {
-        if (this.rootContainer) {
-            // Dispose old scrollable element if it exists
-            if (this.scrollableContent) {
-                this.scrollableContent.dispose();
-                this.scrollableContent = undefined;
-            }
-            // Clear and re-render using stored container reference
-            this.rootContainer.innerHTML = '';
-            this.renderContent(this.rootContainer);
         }
     }
 
@@ -247,32 +215,6 @@ export class ProjectsView extends ViewPane {
         // Show the chatbot modal for project initialization
         const modalContainer = document.body;
         const modal = this.instantiationService.createInstance(ProjectInitializationModal, modalContainer);
-
-        // Register event handlers
-        this._register(modal.onComplete(async (context) => {
-            console.log('Project initialized with context:', context);
-
-            // Wait for file system to update
-            await new Promise(resolve => setTimeout(resolve, 300));
-
-            // Force refresh by checking file again
-            const oldHasProjoFile = this.hasProjoFile;
-            await this.checkProjoFile();
-            console.log('After checkProjoFile - hasProjoFile:', this.hasProjoFile, 'was:', oldHasProjoFile);
-
-            // Force re-render if file was created
-            if (!oldHasProjoFile && this.hasProjoFile) {
-                console.log('Forcing view re-render after .projo creation');
-                this.reRenderView();
-            } else if (!this.hasProjoFile) {
-                console.warn('View not updated - .projo file still not found!');
-            }
-        }));
-
-        this._register(modal.onCancel(() => {
-            console.log('Project initialization cancelled');
-        }));
-
         modal.show();
     }
 
