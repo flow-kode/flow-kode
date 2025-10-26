@@ -1,0 +1,70 @@
+.flowkode-projects-root {
+    /* Main container can be simple block since it holds one scrollable child */
+    height: 100%;
+    width: 100%;
+}
+
+/* The ScrollableElement viewport */
+.flowkode-projects-root > .monaco-scrollable-element {
+    /* Takes up all available space */
+    height: 100%;
+    width: 100%;
+}
+
+/* This is the inner element holding ALL content (the actual scrollable content) */
+.flowkode-projects-scroll-content {
+    /* Must be allowed to grow naturally */
+    width: 100%;
+    min-height: 100%;
+    padding-bottom: 20px;
+}
+
+/* Header inside the scrollable content */
+.flowkode-projects-header-scrolling {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--vscode-editorGroup-border);
+    /* Make the header look distinguished */
+    background: var(--vscode-sideBar-background);
+    margin-bottom: 10px;
+}
+
+/* Sections wrapper/styling can remain mostly the same */
+.flowkode-projects-sections-wrapper {
+    padding: 0 10px; /* Adjust padding since the header has its own */
+}
+
+.flowkode-projects-header-scrolling .monaco-button.jam-project {
+    /* Use VS Code primary colors */
+    background-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+    border: none;
+    padding: 3px 12px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.header-flex-container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.project-header-button {
+	background-color: aqua;
+}
+
+.project-header-title {
+    margin: 0; /* remove default h2 margins */
+}
+
+.flowkode-projects-header-scrolling .monaco-button.jam-project.rounded-button {
+    /* CRITICAL: Makes it rounded */
+    border-radius: 999px;
+}
+
+.flowkode-projects-header-scrolling .monaco-button.jam-project:hover {
+    background-color: var(--vscode-button-hoverBackground);
+}

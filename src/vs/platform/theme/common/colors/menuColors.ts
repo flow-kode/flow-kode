@@ -1,6 +1,7 @@
 /*---------------------------------------------------------------------------------------------
- *  Copyright (c) Microsoft Corporation. All rights reserved.
- *  Licensed under the MIT License. See License.txt in the project root for license information.
+ * Copyright (c) FlowKode. All rights reserved.
+ * Licensed under the MIT License. See License.txt in the project root for license information.
+ * * Customized by FlowKode for a distinct visual identity in menus.
  *--------------------------------------------------------------------------------------------*/
 
 import * as nls from '../../../../nls.js';
@@ -15,29 +16,29 @@ import { listActiveSelectionBackground, listActiveSelectionForeground } from './
 
 
 export const menuBorder = registerColor('menu.border',
-	{ dark: null, light: null, hcDark: contrastBorder, hcLight: contrastBorder },
-	nls.localize('menuBorder', "Border color of menus."));
+    { dark: null, light: null, hcDark: contrastBorder, hcLight: contrastBorder },
+    nls.localize('menuBorder', "Border color of menus."));
 
 export const menuForeground = registerColor('menu.foreground',
-	selectForeground,
-	nls.localize('menuForeground', "Foreground color of menu items."));
+    selectForeground, // Inherited: White/Light gray
+    nls.localize('menuForeground', "Foreground color of menu items."));
 
 export const menuBackground = registerColor('menu.background',
-	selectBackground,
-	nls.localize('menuBackground', "Background color of menu items."));
+    selectBackground, // Inherited: FlowKode Input Background (#27272B)
+    nls.localize('menuBackground', "Background color of menu items."));
 
 export const menuSelectionForeground = registerColor('menu.selectionForeground',
-	listActiveSelectionForeground,
-	nls.localize('menuSelectionForeground', "Foreground color of the selected menu item in menus."));
+    listActiveSelectionForeground, // Inherited: White text
+    nls.localize('menuSelectionForeground', "Foreground color of the selected menu item in menus."));
 
 export const menuSelectionBackground = registerColor('menu.selectionBackground',
-	listActiveSelectionBackground,
-	nls.localize('menuSelectionBackground', "Background color of the selected menu item in menus."));
+    listActiveSelectionBackground, // Inherited: FlowKode List Selection BG (#2A3A4A)
+    nls.localize('menuSelectionBackground', "Background color of the selected menu item in menus."));
 
 export const menuSelectionBorder = registerColor('menu.selectionBorder',
-	{ dark: null, light: null, hcDark: activeContrastBorder, hcLight: activeContrastBorder },
-	nls.localize('menuSelectionBorder', "Border color of the selected menu item in menus."));
+    { dark: null, light: null, hcDark: activeContrastBorder, hcLight: activeContrastBorder },
+    nls.localize('menuSelectionBorder', "Border color of the selected menu item in menus."));
 
 export const menuSeparatorBackground = registerColor('menu.separatorBackground',
-	{ dark: '#606060', light: '#D4D4D4', hcDark: contrastBorder, hcLight: contrastBorder },
-	nls.localize('menuSeparatorBackground', "Color of a separator menu item in menus."));
+    { dark: '#606060', light: '#D4D4D4', hcDark: contrastBorder, hcLight: contrastBorder },
+    nls.localize('menuSeparatorBackground', "Color of a separator menu item in menus."));

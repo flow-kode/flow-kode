@@ -1,0 +1,41 @@
+{
+    "name": "FlowKode Dark",
+    "type": "dark", // Must be 'light' or 'dark'
+
+    "colors": {
+        // Essential UI Colors
+        "editor.background": "#1A1A1E",          // Dark, muted background
+        "editor.foreground": "#E0E0E0",          // Light gray text
+        "sideBar.background": "#121215",         // Slightly darker sidebar
+        "activityBar.background": "#0D0D0F",     // Darkest for the activity bar
+        "input.background": "#27272B",           // Input fields background
+
+        // Accent Colors (used for selections, borders, etc.)
+        "editorCursor.foreground": "#50FA7B",    // Cursor (blinking line)
+        "focusBorder": "#50FA7B",                // Focus border around elements
+        "list.activeSelectionBackground": "#2A3A4A", // Selection background
+        "list.highlightForeground": "#50FA7B"    // Highlight color (e.g., search results)
+    },
+
+    // Syntax Highlighting (Optional, but highly recommended)
+    "tokenColors": [
+        {
+            "scope": ["comment"],
+            "settings": {
+                "foreground": "#6272A4" // Muted color for comments
+            }
+        },
+        {
+            "scope": ["keyword", "storage.type"],
+            "settings": {
+                "foreground": "#FF79C6" // Bright pink for keywords (const, function)
+            }
+        },
+        {
+            "scope": ["string"],
+            "settings": {
+                "foreground": "#F1FA8C" // Yellow for strings
+            }
+        }
+    ]
+}

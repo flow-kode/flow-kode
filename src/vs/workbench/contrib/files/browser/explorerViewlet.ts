@@ -38,6 +38,7 @@ import { Codicon } from '../../../../base/common/codicons.js';
 import { registerIcon } from '../../../../platform/theme/common/iconRegistry.js';
 import { isMouseEvent } from '../../../../base/browser/dom.js';
 import { ILogService } from '../../../../platform/log/common/log.js';
+import { ProjectsView } from '../../projectManager/browser/projectManagerView.js';
 
 const explorerViewIcon = registerIcon('explorer-view-icon', Codicon.files, localize('explorerViewIcon', 'View icon of the explorer view.'));
 const openEditorsViewIcon = registerIcon('open-editors-view-icon', Codicon.book, localize('openEditorsIcon', 'View icon of the open editors view.'));
@@ -101,7 +102,37 @@ export class ExplorerViewletViewsContribution extends Disposable implements IWor
 			viewsRegistry.registerViews(viewDescriptorsToRegister, VIEW_CONTAINER);
 		}
 
+		// Ensure the Projects view is registered. It was previously pushed into the
+		// local `viewDescriptorsToRegister` after the central register call and
+		// therefore never actually registered. Register it explicitly here when
+		// missing.
+		const projectManagerDescriptor = this.createProjectManagerDescriptor();
+		if (!viewDescriptors.some(v => v.id === projectManagerDescriptor.id)) {
+			viewsRegistry.registerViews([projectManagerDescriptor], VIEW_CONTAINER);
+		}
+
 		mark('code/didRegisterExplorerViews');
+	}
+
+	private createProjectManagerDescriptor(): IViewDescriptor {
+		return {
+			id: 'workbench.view.flowkodeProjects',
+			name: ProjectsView.NAME,
+			ctorDescriptor: new SyncDescriptor(ProjectsView),
+			containerIcon: registerIcon('projects-view-icon', Codicon.folderOpened, localize('projectsViewIcon', 'View icon of the Projects view.')), // <--- MISSING: Required for the Activity Bar icon
+
+			order: 0,
+			weight: 30,
+
+			collapsed: false,
+			canToggleVisibility: true,
+			hideByDefault: false,
+			canMoveView: true,
+
+			focusCommand: { id: `workbench.view.flowkodeProjects.focus` },
+
+			when: ContextKeyExpr.true(),
+		};
 	}
 
 	private createOpenEditorsViewDescriptor(): IViewDescriptor {
@@ -110,7 +141,7 @@ export class ExplorerViewletViewsContribution extends Disposable implements IWor
 			name: OpenEditorsView.NAME,
 			ctorDescriptor: new SyncDescriptor(OpenEditorsView),
 			containerIcon: openEditorsViewIcon,
-			order: 0,
+			order: 1,
 			canToggleVisibility: true,
 			canMoveView: true,
 			collapsed: false,
@@ -142,7 +173,7 @@ export class ExplorerViewletViewsContribution extends Disposable implements IWor
 			name: localize2('folders', "Folders"),
 			containerIcon: explorerViewIcon,
 			ctorDescriptor: new SyncDescriptor(ExplorerView),
-			order: 1,
+			order: 5,
 			canMoveView: true,
 			canToggleVisibility: false,
 			focusCommand: {
